@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
@@ -14,7 +14,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import FilterListIcon from '@mui/icons-material/FilterList'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
-import { getRegistros } from '../data/registros'
+import { getRegistros } from '../services/registroService'
 import { TIPO_LABELS, MOVIMIENTO_LABELS } from '../data/constants'
 
 const FILTROS_TIPO = [
@@ -56,6 +56,32 @@ export default function Historial() {
   const [busqueda, setBusqueda] = useState('')
   const [tipo, setTipo] = useState('TODOS')
   const [diasPlegados, setDiasPlegados] = useState({})
+  const [registros, setRegistros] = useState([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadRegistros() {
+      try {
+        const data = await getRegistros()
+        if (active) {
+          setRegistros(data)
+          setError('')
+        }
+      } catch (error) {
+        if (active) {
+          setError(error.message || 'No se pudieron cargar los registros.')
+        }
+      }
+    }
+
+    loadRegistros()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   function toggleDia(fecha) {
     setDiasPlegados((current) => ({
@@ -65,8 +91,6 @@ export default function Historial() {
   }
 
   const grupos = useMemo(() => {
-    const registros = getRegistros()
-
     const filtrados = registros.filter((registro) => {
       const coincideNombre = registro.nombre
         .toLowerCase()
@@ -90,7 +114,7 @@ export default function Historial() {
     }
 
     return Array.from(agrupados.entries())
-  }, [busqueda, tipo])
+  }, [busqueda, registros, tipo])
 
   return (
     <>
@@ -148,7 +172,15 @@ export default function Historial() {
         </TextField>
       </Box>
 
-      {grupos.length === 0 && (
+      {error && (
+        <Card sx={{ p: 3, mb: 3, textAlign: 'center', bgcolor: '#ffffff' }}>
+          <Typography color="error" sx={{ fontWeight: 600 }}>
+            {error}
+          </Typography>
+        </Card>
+      )}
+
+      {!error && grupos.length === 0 && (
         <Card sx={{ p: 4, textAlign: 'center', bgcolor: '#ffffff' }}>
           <Typography color="text.secondary" sx={{ fontWeight: 500 }}>
             No se encontraron registros de accesos en este momento.

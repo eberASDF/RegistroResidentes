@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { USUARIOS } from '../data/usuarios'
+import { loginRequest } from '../services/authService'
 
 const STORAGE_KEY = 'currentUser'
 
@@ -11,16 +11,11 @@ export function AuthProvider({ children }) {
     return raw ? JSON.parse(raw) : null
   })
 
-  function login(username, password) {
-    const usuario = USUARIOS.find(
-      (u) => u.username === username && u.password === password
-    )
-    if (!usuario) return false
-
-    const { password: _password, ...usuarioSinPassword } = usuario
-    setCurrentUser(usuarioSinPassword)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(usuarioSinPassword))
-    return true
+  async function login(username, password) {
+    const usuario = await loginRequest(username, password)
+    setCurrentUser(usuario)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(usuario))
+    return usuario
   }
 
   function logout() {

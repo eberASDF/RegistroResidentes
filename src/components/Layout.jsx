@@ -11,7 +11,7 @@ import LogoutIcon from '@mui/icons-material/Logout'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import WbTwilightIcon from '@mui/icons-material/WbTwilight'
 import { useAuth } from '../context/AuthContext'
-import { TURNO_LABELS } from '../data/usuarios'
+import { TURNO_LABELS } from '../data/constants'
 import AppBreadcrumbs from './AppBreadcrumbs'
 import logoImg from '../assets/logo.png'
 

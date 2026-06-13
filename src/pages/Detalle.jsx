@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useParams, Link as RouterLink } from 'react-router-dom'
 import Typography from '@mui/material/Typography'
 import Paper from '@mui/material/Paper'
@@ -7,9 +8,8 @@ import Chip from '@mui/material/Chip'
 import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import { getRegistroById } from '../data/registros'
-import { TIPO_LABELS, MOVIMIENTO_LABELS } from '../data/constants'
-import { TURNO_LABELS } from '../data/usuarios'
+import { getRegistroById } from '../services/registroService'
+import { TIPO_LABELS, MOVIMIENTO_LABELS, TURNO_LABELS } from '../data/constants'
 
 const TIPO_CHIP_COLORS = {
   RESIDENTE: { bgcolor: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0' },
@@ -48,9 +48,39 @@ function Campo({ etiqueta, valor }) {
 
 export default function Detalle() {
   const { id } = useParams()
-  const registro = getRegistroById(id)
+  const [registro, setRegistro] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  if (!registro) {
+  useEffect(() => {
+    let active = true
+
+    async function loadRegistro() {
+      try {
+        const data = await getRegistroById(id)
+        if (active) {
+          setRegistro(data)
+          setError('')
+        }
+      } catch (error) {
+        if (active) {
+          setError(error.message || 'No se pudo cargar el registro solicitado.')
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadRegistro()
+
+    return () => {
+      active = false
+    }
+  }, [id])
+
+  if (loading || error || !registro) {
     return (
       <>
         <Typography variant="h4" gutterBottom sx={{ fontWeight: 800 }}>
@@ -58,7 +88,9 @@ export default function Detalle() {
         </Typography>
         <Paper sx={{ p: 4, textAlign: 'center', mt: 2 }}>
           <Typography color="text.secondary" sx={{ fontWeight: 500, mb: 3 }}>
-            No se encontró el registro solicitado.
+            {loading
+              ? 'Cargando registro...'
+              : error || 'No se encontró el registro solicitado.'}
           </Typography>
           <Button
             component={RouterLink}

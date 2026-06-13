@@ -152,7 +152,7 @@ const theme = createTheme({
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename="/equipo_10">
       <ThemeProvider theme={theme}>
         <CssBaseline />
         <AuthProvider>

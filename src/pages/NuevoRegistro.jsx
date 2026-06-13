@@ -21,8 +21,8 @@ import HomeWorkIcon from '@mui/icons-material/HomeWork'
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
 import AccessTimeIcon from '@mui/icons-material/AccessTime'
 import { useAuth } from '../context/AuthContext'
-import { TURNO_LABELS } from '../data/usuarios'
-import { addRegistro } from '../data/registros'
+import { TURNO_LABELS } from '../data/constants'
+import { createRegistro } from '../services/registroService'
 
 function todayISO() {
   const now = new Date()
@@ -38,33 +38,53 @@ function nowHHMM() {
   return `${hours}:${minutes}`
 }
 
-const initialState = {
-  nombre: '',
-  tipo: 'RESIDENTE',
-  movimiento: 'ENTRADA',
-  fecha: todayISO(),
-  hora: nowHHMM(),
-  motivo: '',
-  destinatario: '',
+const MAX_LENGTHS = {
+  nombre: 50,
+  motivo: 200,
+  destinatario: 200,
+}
+
+function createInitialState() {
+  return {
+    nombre: '',
+    tipo: 'RESIDENTE',
+    movimiento: 'ENTRADA',
+    fecha: todayISO(),
+    hora: nowHHMM(),
+    motivo: '',
+    destinatario: '',
+  }
 }
 
 export default function NuevoRegistro() {
   const { currentUser } = useAuth()
-  const [form, setForm] = useState(initialState)
+  const [form, setForm] = useState(createInitialState)
   const [success, setSuccess] = useState(false)
   const [errors, setErrors] = useState({})
+  const [requestError, setRequestError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   function validateForm(currentForm) {
     const nextErrors = {}
+    const today = todayISO()
 
     if (!currentForm.nombre.trim()) {
       nextErrors.nombre = 'El nombre es obligatorio.'
     }
-    if (!currentForm.fecha) {
-      nextErrors.fecha = 'La fecha es obligatoria.'
+    if (currentForm.nombre.length > MAX_LENGTHS.nombre) {
+      nextErrors.nombre = `Máximo ${MAX_LENGTHS.nombre} caracteres.`
+    }
+    if (currentForm.fecha !== today) {
+      nextErrors.fecha = 'La fecha debe ser la fecha actual.'
     }
     if (!currentForm.hora) {
       nextErrors.hora = 'La hora es obligatoria.'
+    }
+    if (currentForm.motivo.length > MAX_LENGTHS.motivo) {
+      nextErrors.motivo = `Máximo ${MAX_LENGTHS.motivo} caracteres.`
+    }
+    if (currentForm.destinatario.length > MAX_LENGTHS.destinatario) {
+      nextErrors.destinatario = `Máximo ${MAX_LENGTHS.destinatario} caracteres.`
     }
     if (currentForm.tipo === 'VISITANTE' && !currentForm.motivo.trim()) {
       nextErrors.motivo = 'El motivo de la visita es obligatorio.'
@@ -78,14 +98,23 @@ export default function NuevoRegistro() {
 
   function handleChange(field) {
     return (event) => {
-      const newForm = { ...form, [field]: event.target.value }
+      const limit = MAX_LENGTHS[field]
+      const value = limit ? event.target.value.slice(0, limit) : event.target.value
+      const newForm = { ...form, [field]: value }
       // Clear conditional fields when changing type
       if (field === 'tipo') {
         newForm.motivo = ''
         newForm.destinatario = ''
       }
+      if (field === 'fecha') {
+        newForm.fecha = todayISO()
+      }
+      if (field === 'hora') {
+        newForm.hora = nowHHMM()
+      }
       setForm(newForm)
       setSuccess(false)
+      setRequestError('')
       setErrors((currentErrors) => {
         const nextErrors = { ...currentErrors }
         delete nextErrors[field]
@@ -98,10 +127,30 @@ export default function NuevoRegistro() {
     }
   }
 
-  function handleSubmit(event) {
-    event.preventDefault()
+  function buildHelperText(field) {
+    const limit = MAX_LENGTHS[field]
+    const length = form[field].length
+    const counter = `${length}/${limit}`
+    const maxMessage = length >= limit ? `Máximo ${limit} caracteres (${counter})` : counter
 
-    const nextErrors = validateForm(form)
+    return errors[field] ? `${errors[field]} ${counter}` : maxMessage
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setRequestError('')
+
+    const formToSubmit = {
+      ...form,
+      fecha: todayISO(),
+      hora: nowHHMM(),
+      nombre: form.nombre.slice(0, MAX_LENGTHS.nombre),
+      motivo: form.motivo.slice(0, MAX_LENGTHS.motivo),
+      destinatario: form.destinatario.slice(0, MAX_LENGTHS.destinatario),
+    }
+    setForm(formToSubmit)
+
+    const nextErrors = validateForm(formToSubmit)
     if (Object.keys(nextErrors).length > 0) {
       setSuccess(false)
       setErrors(nextErrors)
@@ -109,33 +158,37 @@ export default function NuevoRegistro() {
     }
 
     const registro = {
-      nombre: form.nombre.trim(),
-      tipo: form.tipo,
-      movimiento: form.movimiento,
-      fecha: form.fecha,
-      hora: form.hora,
+      nombre: formToSubmit.nombre.trim(),
+      tipo: formToSubmit.tipo,
+      movimiento: formToSubmit.movimiento,
+      fecha: formToSubmit.fecha,
+      hora: formToSubmit.hora,
       porteroId: currentUser.id,
       porteroNombre: currentUser.nombre,
       turnoPortero: currentUser.turno,
     }
 
     // Add conditional fields only when relevant
-    if (form.tipo === 'VISITANTE' && form.motivo.trim()) {
-      registro.motivo = form.motivo.trim()
+    if (formToSubmit.tipo === 'VISITANTE' && formToSubmit.motivo.trim()) {
+      registro.motivo = formToSubmit.motivo.trim()
     }
-    if (form.tipo === 'ENTREGA' && form.destinatario.trim()) {
-      registro.destinatario = form.destinatario.trim()
+    if (formToSubmit.tipo === 'ENTREGA' && formToSubmit.destinatario.trim()) {
+      registro.destinatario = formToSubmit.destinatario.trim()
     }
 
-    addRegistro(registro)
+    setSaving(true)
 
-    setSuccess(true)
-    setErrors({})
-    setForm({
-      ...initialState,
-      fecha: todayISO(),
-      hora: nowHHMM(),
-    })
+    try {
+      await createRegistro(registro)
+      setSuccess(true)
+      setErrors({})
+      setForm(createInitialState())
+    } catch (error) {
+      setSuccess(false)
+      setRequestError(error.message || 'No se pudo guardar el registro.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -164,10 +217,13 @@ export default function NuevoRegistro() {
             onChange={handleChange('nombre')}
             required
             error={Boolean(errors.nombre)}
-            helperText={errors.nombre}
+            helperText={buildHelperText('nombre')}
             autoFocus
             placeholder="Nombre de la persona o servicio (Ej: Uber Eats, Ana Torres)"
             slotProps={{
+              htmlInput: {
+                maxLength: MAX_LENGTHS.nombre,
+              },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
@@ -245,9 +301,12 @@ export default function NuevoRegistro() {
                 onChange={handleChange('motivo')}
                 required={form.tipo === 'VISITANTE'}
                 error={Boolean(errors.motivo)}
-                helperText={errors.motivo}
+                helperText={buildHelperText('motivo')}
                 placeholder="Ej: Visita familiar, Reunión, Técnico de internet"
                 slotProps={{
+                  htmlInput: {
+                    maxLength: MAX_LENGTHS.motivo,
+                  },
                   input: {
                     startAdornment: (
                       <InputAdornment position="start">
@@ -277,9 +336,12 @@ export default function NuevoRegistro() {
                 onChange={handleChange('destinatario')}
                 required={form.tipo === 'ENTREGA'}
                 error={Boolean(errors.destinatario)}
-                helperText={errors.destinatario}
+                helperText={buildHelperText('destinatario')}
                 placeholder="Ej: Casa 12, Juan Pérez, Depto B-203"
                 slotProps={{
+                  htmlInput: {
+                    maxLength: MAX_LENGTHS.destinatario,
+                  },
                   input: {
                     startAdornment: (
                       <InputAdornment position="start">
@@ -369,6 +431,10 @@ export default function NuevoRegistro() {
               helperText={errors.fecha}
               slotProps={{
                 inputLabel: { shrink: true },
+                htmlInput: {
+                  min: todayISO(),
+                  max: todayISO(),
+                },
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
@@ -386,10 +452,14 @@ export default function NuevoRegistro() {
               type="time"
               value={form.hora}
               onChange={handleChange('hora')}
+              onFocus={() => setForm((currentForm) => ({ ...currentForm, hora: nowHHMM() }))}
               error={Boolean(errors.hora)}
               helperText={errors.hora}
               slotProps={{
                 inputLabel: { shrink: true },
+                htmlInput: {
+                  readOnly: true,
+                },
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
@@ -437,12 +507,19 @@ export default function NuevoRegistro() {
             </Alert>
           )}
 
+          {requestError && (
+            <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+              {requestError}
+            </Alert>
+          )}
+
           <Button
             id="btn-guardar"
             type="submit"
             variant="contained"
             size="large"
             fullWidth
+            disabled={saving}
             sx={{
               py: 1.6,
               fontSize: '1rem',
@@ -453,7 +530,7 @@ export default function NuevoRegistro() {
               },
             }}
           >
-            Guardar Registro
+            {saving ? 'Guardando...' : 'Guardar Registro'}
           </Button>
         </Box>
       </Paper>

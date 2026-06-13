@@ -19,18 +19,24 @@ export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   if (currentUser) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/dashboard" replace />
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    const ok = login(username, password)
-    if (ok) {
-      navigate('/')
-    } else {
-      setError('Usuario o contraseña incorrectos')
+    setError('')
+    setLoading(true)
+
+    try {
+      await login(username, password)
+      navigate('/dashboard')
+    } catch (error) {
+      setError(error.message || 'Usuario o contraseña incorrectos')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -137,6 +143,7 @@ export default function Login() {
               variant="contained"
               fullWidth
               size="large"
+              disabled={loading}
               sx={{
                 mt: 3.5,
                 py: 1.5,
@@ -148,7 +155,7 @@ export default function Login() {
                 },
               }}
             >
-              Ingresar al Sistema
+              {loading ? 'Ingresando...' : 'Ingresar al Sistema'}
             </Button>
           </Box>
         </Paper>

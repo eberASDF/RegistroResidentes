@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import Typography from '@mui/material/Typography'
 import Grid from '@mui/material/Grid'
@@ -16,8 +16,8 @@ import AssignmentIndIcon from '@mui/icons-material/AssignmentInd'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import WbTwilightIcon from '@mui/icons-material/WbTwilight'
 import { useAuth } from '../context/AuthContext'
-import { TURNO_LABELS } from '../data/usuarios'
-import { getRegistros } from '../data/registros'
+import { TURNO_LABELS } from '../data/constants'
+import { getRegistros } from '../services/registroService'
 
 function todayISO() {
   const now = new Date()
@@ -144,9 +144,34 @@ function StatCard({ titulo, valor, color, icon, description }) {
 
 export default function Dashboard() {
   const { currentUser } = useAuth()
+  const [registros, setRegistros] = useState([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadRegistros() {
+      try {
+        const data = await getRegistros()
+        if (active) {
+          setRegistros(data)
+          setError('')
+        }
+      } catch (error) {
+        if (active) {
+          setError(error.message || 'No se pudieron cargar los registros.')
+        }
+      }
+    }
+
+    loadRegistros()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const stats = useMemo(() => {
-    const registros = getRegistros()
     const hoy = todayISO()
     const registrosHoy = registros.filter((r) => r.fecha === hoy)
 
@@ -158,7 +183,7 @@ export default function Dashboard() {
       misRegistros: registrosHoy.filter((r) => r.porteroId === currentUser.id)
         .length,
     }
-  }, [currentUser])
+  }, [currentUser, registros])
 
   return (
     <>
@@ -205,6 +230,14 @@ export default function Dashboard() {
           }}
         />
       </Paper>
+
+      {error && (
+        <Paper sx={{ p: 2, mb: 3, bgcolor: '#ffffff' }}>
+          <Typography color="error" sx={{ fontWeight: 600 }}>
+            {error}
+          </Typography>
+        </Paper>
+      )}
 
       {/* Stats cards */}
       <Grid container spacing={3} sx={{ mb: 5 }}>
